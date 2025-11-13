@@ -55,60 +55,68 @@ export default function ReplyToPost() {
   }, [postId, router, user]);
 
   function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
-    // TODO
+  const file = e.target.files?.[0];
+  if (file) {
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
   }
+}
 
-  function removeImage() {
-    setImageFile(null);
-    setImagePreview(null);
-  }
+async function handleSubmit(e: React.FormEvent) {
+  e.preventDefault();
+  if (!content.trim()) return;
+  setIsSubmitting(true);
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  try {
+    let imagePath: string | undefined;
 
-    if (!content.trim() || !token) return;
+    if (imageFile) {
+      // Get presigned URL
+      const presignedResponse = await fetch("http://localhost:3000/s3/presigned-url", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          fileExtension: imageFile.name.split('.').pop(),
+          contentType: imageFile.type,
+        }),
+      });
 
-    setIsSubmitting(true);
+      const { uploadUrl, imagePath: returnedPath } = await presignedResponse.json();
 
-    try {
-      let imagePath: string | undefined;
+      // Upload file to S3
+      const uploadResponse = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": imageFile.type },
+        body: imageFile,
+      });
 
-      // Upload image to S3 if selected
-      if (imageFile) {
-        // Get presigned URL
-        const presignedResponse = null; // TODO
+      if (!uploadResponse.ok) throw new Error("Failed to upload image");
 
-        if (!presignedResponse.ok) {
-          throw new Error("Failed to get presigned URL");
-        }
-
-        // Upload file to S3
-        const uploadResponse = null; // TODO
-
-        if (!uploadResponse.ok) {
-          throw new Error("Failed to upload image");
-        }
-      }
-
-      const response = null; // TODO
-
-      if (response.ok) {
-        router.push(`/posts/${postId}`);
-      } else if (response.status === 401) {
-        alert("Please login to create a reply");
-        router.push("/auth/login");
-      } else {
-        alert("Error creating reply");
-      }
-    } catch (error) {
-      alert(
-        "Error creating reply: " +
-          (error instanceof Error ? error.message : "Unknown error")
-      );
-    } finally {
-      setIsSubmitting(false);
+      imagePath = returnedPath;
     }
+
+    // Create post
+    const response = await fetch("http://localhost:3000/posts", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ content, imagePath }),
+    });
+
+    if (response.ok) router.push("/");
+    else throw new Error("Error creating post");
+  } catch (err) {
+    alert((err as Error).message);
+  } finally {
+    setIsSubmitting(false);
   }
+}
+
 
   if (loading) {
     return (

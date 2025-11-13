@@ -8,8 +8,10 @@ export class S3Controller {
   constructor(private readonly s3Service: S3Service) {}
 
   @Post('presigned-url')
-  @UseGuards(JwtAuthGuard)
-  async generatePresignedUrl(@Body() dto: GeneratePresignedUrlDto) {
-    // TODO
-  }
+@UseGuards(JwtAuthGuard)
+async generatePresignedUrl(@Body() dto: GeneratePresignedUrlDto) {
+  const { fileExtension, contentType } = dto;
+  return this.s3Service.generatePresignedUrl(fileExtension, contentType);
+}
+
 }
